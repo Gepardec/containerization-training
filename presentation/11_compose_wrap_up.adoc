@@ -1,17 +1,22 @@
-== Wrap-up Container Compose - SonarQube
+== Wrap-up Container Compose - Gitea
 
-=== SonarQube
+=== A small self-hosted Git service
 
-image::11_compose_wrap_up/sonarqube.png[width=50%]
+* Gitea provides a familiar web application without much setup
+* PostgreSQL stores users, repositories and application metadata
+* Persistent volumes keep both services' data across container recreations
+* Compose manages startup order, networking and configuration
 
 [.dark_background.exercise.background]
 === icon:task[role=moby_icon] Exercise: Instructions
 
-* Set up a SonarQube server that listens on port 9000
-* Connect it to a persistent database
-* Use PostgreSQL and persist its data on the host filesystem using volumes
-* Verify that the data is persistent (create user and delete the container)
-* Hint: use Docker Compose
+Create a `compose.yaml` that
+
+* exposes the Gitea web interface on port `3000`
+* connects Gitea to PostgreSQL by its Compose service name
+* persists Gitea data and PostgreSQL data in named volumes
+* waits until PostgreSQL is ready before starting Gitea
+* survives `docker compose down` followed by `docker compose up -d`
 
 ++++
 <h2 id="exercise_compose_app" class="timer"></h2>
@@ -19,55 +24,77 @@ image::11_compose_wrap_up/sonarqube.png[width=50%]
 
 [.notes]
 --
-Check that SonarQube is really using your PostgreSQL database:
-* Log in to postgres container
-* psql sonar sonar
-* \l - list all existing databases
-* \dt - list all tables of databases
-* *Hint*: PostgreSQL tips at link:http://www.unixwitch.de/de/sysadmin/tools/postgres[http://www.unixwitch.de/de/sysadmin/tools/postgres]
+Suggested verification:
+
+* Run `docker compose up -d` and open `http://localhost:3000`
+* Complete the installation and create an account and a repository
+* Inspect the connection with `docker compose exec db psql -U gitea -d gitea -c '\dt'`
+* Run `docker compose down`, start the application again and verify that the repository still exists
+* Explain that `docker compose down -v` would also remove the named volumes and therefore the stored data
 --
 
 [.fit-solution-code]
-=== Solution
+=== Solution: Gitea service
 
 [source,yaml]
 ----
-version: "3"
-
 services:
-  sonarqube:
-    image: sonarqube:lts-community
+  gitea:
+    image: gitea/gitea:1.24
+    restart: unless-stopped
     depends_on:
-      - sonar_db
+      db:
+        condition: service_healthy
     environment:
-      SONAR_JDBC_URL: jdbc:postgresql://sonar_db:5432/sonar
-      SONAR_JDBC_USERNAME: sonar
-      SONAR_JDBC_PASSWORD: sonar
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: db:5432
+      GITEA__database__NAME: gitea
+      GITEA__database__USER: gitea
+      GITEA__database__PASSWD: gitea
     ports:
-      - "9001:9000"
+      - "3000:3000"
+      - "2222:22"
     volumes:
-      - sonarqube_conf:/opt/sonarqube/conf
-      - sonarqube_data:/opt/sonarqube/data
-      - sonarqube_extensions:/opt/sonarqube/extensions
-      - sonarqube_logs:/opt/sonarqube/logs
-      - sonarqube_temp:/opt/sonarqube/temp
+      - gitea-data:/data
+----
 
-  sonar_db:
-    image: postgres:13
+[.fit-solution-code]
+=== Solution: Database and volumes
+
+[source,yaml]
+----
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: sonar
-      POSTGRES_PASSWORD: sonar
-      POSTGRES_DB: sonar
+      POSTGRES_DB: gitea
+      POSTGRES_USER: gitea
+      POSTGRES_PASSWORD: gitea
     volumes:
-      - sonar_db:/var/lib/postgresql
-      - sonar_db_data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gitea -d gitea"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
-  sonarqube_conf:
-  sonarqube_data:
-  sonarqube_extensions:
-  sonarqube_logs:
-  sonarqube_temp:
-  sonar_db:
-  sonar_db_data:
+  gitea-data:
+  postgres-data:
 ----
+
+=== Start and verify
+
+[source,shell]
+----
+docker compose up -d
+docker compose ps
+docker compose logs --follow
+
+docker compose down
+docker compose up -d
+----
+
+* Open `http://localhost:3000`
+* After recreating the containers, users and repositories must still exist
+* `docker compose down -v` intentionally deletes persistent data
