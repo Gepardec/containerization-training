@@ -740,58 +740,51 @@ ENTRYPOINT ["java"]</code></pre></div></div>
 <h2 id="exercise_compose_app" class="timer"></h2></div></section><section id="_container_compose_takeaways"><h2>Container Compose takeaways</h2><div class="slide-content"><div class="ulist"><ul><li><p>Docker Compose makes single node orchestration easy</p></li><li><p>Compose services make scaling applications easy</p></li><li><p>Bottleneck identification important</p></li><li><p>Syntactically: <span class="keyword">compose.yaml</span> (or <span class="keyword">docker-compose.yml</span>) + API</p></li></ul></div>
 <aside class="notes"><div class="ulist"><ul><li><p>Compose should be your go-to native Docker solution for orchestrating services and containers on a single node.</p></li><li><p>In the next section, we&#8217;ll learn how to do the same across many nodes.</p></li></ul></div></aside></div></section><section id="_further_reading_6"><h2>Further reading</h2><div class="slide-content"><div class="ulist"><ul><li><p>Docker Compose examples: <a href="http://dockr.ly/1FL2VQ6">http://dockr.ly/1FL2VQ6</a></p></li><li><p>Overview of Docker Compose CLI (<code>docker compose</code>): <a href="http://dockr.ly/2wtQlZT">http://dockr.ly/2wtQlZT</a></p></li><li><p>Docker Compose file reference: <a href="http://dockr.ly/2iHUpeX">http://dockr.ly/2iHUpeX</a></p></li><li><p>Docker Compose and Windows: <a href="http://bit.ly/2watrqk">http://bit.ly/2watrqk</a></p></li></ul></div>
 <aside class="notes"><div class="paragraph"><p>additional resources about Docker Compose</p></div></aside></div></section></section>
-<section><section id="_wrap_up_container_compose_sonarqube"><h2>Wrap-up Container Compose - SonarQube</h2></section><section id="_sonarqube"><h2>SonarQube</h2><div class="slide-content"><div class="imageblock"><img src="assets/images/11_compose_wrap_up/sonarqube.png" alt="sonarqube" width="50%"></div></div></section><section id="_exercise_instructions_2" class="dark_background exercise background"><h2><span class="icon moby_icon"><img src="assets/icons/task.png" alt="task"></span> Exercise: Instructions</h2><div class="slide-content"><div class="ulist"><ul><li><p>Set up a SonarQube server that listens on port 9000</p></li><li><p>Connect it to a persistent database</p></li><li><p>Use PostgreSQL and persist its data on the host filesystem using volumes</p></li><li><p>Verify that the data is persistent (create user and delete the container)</p></li><li><p>Hint: use Docker Compose</p></li></ul></div>
+<section><section id="_wrap_up_container_compose_gitea"><h2>Wrap-up Container Compose - Gitea</h2></section><section id="_a_small_self_hosted_git_service"><h2>A small self-hosted Git service</h2><div class="slide-content"><div class="ulist"><ul><li><p>Gitea provides a familiar web application without much setup</p></li><li><p>PostgreSQL stores users, repositories and application metadata</p></li><li><p>Persistent volumes keep both services' data across container recreations</p></li><li><p>Compose manages startup order, networking and configuration</p></li></ul></div></div></section><section id="_exercise_instructions_2" class="dark_background exercise background"><h2><span class="icon moby_icon"><img src="assets/icons/task.png" alt="task"></span> Exercise: Instructions</h2><div class="slide-content"><div class="paragraph"><p>Create a <code>compose.yaml</code> that</p></div>
+<div class="ulist"><ul><li><p>exposes the Gitea web interface on port <code>3000</code></p></li><li><p>connects Gitea to PostgreSQL by its Compose service name</p></li><li><p>persists Gitea data and PostgreSQL data in named volumes</p></li><li><p>waits until PostgreSQL is ready before starting Gitea</p></li><li><p>survives <code>docker compose down</code> followed by <code>docker compose up -d</code></p></li></ul></div>
 <h2 id="exercise_compose_app" class="timer"></h2>
-<aside class="notes"><div class="paragraph"><p>Check that SonarQube is really using your PostgreSQL database:
-* Log in to postgres container
-* psql sonar sonar
-* \l - list all existing databases
-* \dt - list all tables of databases
-* <strong>Hint</strong>: PostgreSQL tips at <a href="http://www.unixwitch.de/de/sysadmin/tools/postgres">http://www.unixwitch.de/de/sysadmin/tools/postgres</a></p></div></aside></div></section><section id="_solution_2" class="fit-solution-code"><h2>Solution</h2><div class="slide-content"><div class="listingblock"><div class="content"><pre class="highlightjs highlight"><code class="language-yaml hljs" data-noescape="true" data-lang="yaml">version: "3"
-
-services:
-  sonarqube:
-    image: sonarqube:lts-community
+<aside class="notes"><div class="paragraph"><p>Suggested verification:</p></div>
+<div class="ulist"><ul><li><p>Run <code>docker compose up -d</code> and open <code><a href="http://localhost:3000" class="bare">http://localhost:3000</a></code></p></li><li><p>Complete the installation and create an account and a repository</p></li><li><p>Inspect the connection with <code>docker compose exec db psql -U gitea -d gitea -c '\dt'</code></p></li><li><p>Run <code>docker compose down</code>, start the application again and verify that the repository still exists</p></li><li><p>Explain that <code>docker compose down -v</code> would also remove the named volumes and therefore the stored data</p></li></ul></div></aside></div></section><section id="_solution_gitea_service" class="fit-solution-code"><h2>Solution: Gitea service</h2><div class="slide-content"><div class="listingblock"><div class="content"><pre class="highlightjs highlight"><code class="language-yaml hljs" data-noescape="true" data-lang="yaml">services:
+  gitea:
+    image: gitea/gitea:1.24
+    restart: unless-stopped
     depends_on:
-      - sonar_db
+      db:
+        condition: service_healthy
     environment:
-      SONAR_JDBC_URL: jdbc:postgresql://sonar_db:5432/sonar
-      SONAR_JDBC_USERNAME: sonar
-      SONAR_JDBC_PASSWORD: sonar
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: db:5432
+      GITEA__database__NAME: gitea
+      GITEA__database__USER: gitea
+      GITEA__database__PASSWD: gitea
     ports:
-      - "9001:9000"
+      - "3000:3000"
+      - "2222:22"
     volumes:
-      - sonarqube_conf:/opt/sonarqube/conf
-      - sonarqube_data:/opt/sonarqube/data
-      - sonarqube_extensions:/opt/sonarqube/extensions
-      - sonarqube_logs:/opt/sonarqube/logs
-      - sonarqube_temp:/opt/sonarqube/temp
-
-  sonar_db:
-    image: postgres:13
+      - gitea-data:/data</code></pre></div></div></div></section><section id="_solution_database_and_volumes" class="fit-solution-code"><h2>Solution: Database and volumes</h2><div class="slide-content"><div class="listingblock"><div class="content"><pre class="highlightjs highlight"><code class="language-yaml hljs" data-noescape="true" data-lang="yaml">  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: sonar
-      POSTGRES_PASSWORD: sonar
-      POSTGRES_DB: sonar
+      POSTGRES_DB: gitea
+      POSTGRES_USER: gitea
+      POSTGRES_PASSWORD: gitea
     volumes:
-      - sonar_db:/var/lib/postgresql
-      - sonar_db_data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gitea -d gitea"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
-  sonarqube_conf:
-  sonarqube_data:
-  sonarqube_extensions:
-  sonarqube_logs:
-  sonarqube_temp:
-  sonar_db:
-  sonar_db_data:</code></pre></div></div></div></section></section>
-<section><section id="_introduction_to_kubernetes"><h2>Introduction to Kubernetes</h2></section><section id="_learning_objectives_7"><h2>Learning objectives</h2><div class="slide-content"><div class="paragraph"><p>By the end of this module, trainees will be able to</p></div>
-<div class="ulist"><ul><li><p>Explain what Kubernetes is and when to use it</p></li><li><p>Distinguish between Pods, Deployments, Services, and Secrets</p></li><li><p>Read and apply a basic Kubernetes manifest</p></li><li><p>Deploy and verify a simple application on Kubernetes</p></li></ul></div></div></section><section id="_why_kubernetes"><h2>Why Kubernetes?</h2><div class="slide-content"><div class="ulist"><ul><li><p>Docker Compose is excellent for multi-container apps on one host</p></li><li><p>Kubernetes is for orchestrating containers across a cluster of nodes</p></li><li><p>It adds scheduling, self-healing, service discovery, and rolling updates</p></li></ul></div>
-<aside class="notes"><div class="ulist"><ul><li><p>Compose solves single-node orchestration very well.</p></li><li><p>Kubernetes extends this to clustered environments and production-scale operations.</p></li></ul></div></aside></div></section><section id="_kubernetes_basics"><h2>Kubernetes basics</h2><div class="slide-content"><div class="ulist"><ul><li><p>A <span class="keyword">cluster</span> consists of control-plane and worker nodes</p></li><li><p>The <span class="keyword">API server</span> is the central interface</p></li><li><p>Desired state is defined in YAML manifests</p></li><li><p>Controllers continuously reconcile actual state to desired state</p></li></ul></div></div></section><section id="_core_object_pod"><h2>Core object: Pod</h2><div class="slide-content"><div class="ulist"><ul><li><p>Smallest deployable unit in Kubernetes</p></li><li><p>Usually one main container per Pod</p></li><li><p>All containers in a Pod share network namespace and volumes</p></li></ul></div>
-<aside class="notes"><div class="ulist"><ul><li><p>Treat Pods as ephemeral runtime units.</p></li><li><p>Deployments, not individual Pods, should be your default workload abstraction.</p></li></ul></div></aside></div></section><section id="_core_object_deployment"><h2>Core object: Deployment</h2><div class="slide-content"><div class="ulist"><ul><li><p>Manages a ReplicaSet of Pods</p></li><li><p>Defines image, replicas, and rollout strategy</p></li><li><p>Supports rolling updates and easy rollbacks</p></li><li><p>Recreates Pods automatically if they fail</p></li></ul></div></div></section><section id="_core_object_service"><h2>Core object: Service</h2><div class="slide-content"><div class="ulist"><ul><li><p>Stable virtual endpoint for a dynamic Pod set</p></li><li><p>Selects Pods by labels</p></li><li><p>Common types:</p><div class="ulist"><ul><li><p><code>ClusterIP</code> for internal traffic</p></li><li><p><code>NodePort</code> for quick external access</p></li><li><p><code>LoadBalancer</code> for cloud-managed ingress</p></li></ul></div></li></ul></div></div></section><section id="_core_object_secret"><h2>Core object: Secret</h2><div class="slide-content"><div class="ulist"><ul><li><p>Stores sensitive values (passwords, tokens, keys)</p></li><li><p>Inject into Pods via environment variables or mounted files</p></li><li><p>Should not be hard-coded in images or plain manifests</p></li></ul></div>
-<aside class="notes"><div class="ulist"><ul><li><p>Secrets are base64-encoded in manifests by default, so combine with RBAC and external secret management where possible.</p></li></ul></div></aside></div></section><section id="_instructor_demo_kubernetes_app_deployment" class="dark_background demo background"><h2><span class="icon moby_icon"><img src="assets/icons/task.png" alt="task"></span> Instructor demo: Kubernetes app deployment</h2><div class="slide-content"><div class="paragraph"><p>See the demo</p></div>
-<div class="ulist"><ul><li><p>Kubernetes basics</p></li></ul></div>
-<div class="paragraph"><p>in the instructor demo book.</p></div></div></section><section id="_further_reading_7"><h2>Further reading</h2><div class="slide-content"><div class="ulist"><ul><li><p>Kubernetes concepts: <a href="https://kubernetes.io/docs/concepts/">https://kubernetes.io/docs/concepts/</a></p></li><li><p>Deployments: <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">https://kubernetes.io/docs/concepts/workloads/controllers/deployment/</a></p></li><li><p>Services: <a href="https://kubernetes.io/docs/concepts/services-networking/service/">https://kubernetes.io/docs/concepts/services-networking/service/</a></p></li><li><p>Secrets: <a href="https://kubernetes.io/docs/concepts/configuration/secret/">https://kubernetes.io/docs/concepts/configuration/secret/</a></p></li></ul></div></div></section></section>
+  gitea-data:
+  postgres-data:</code></pre></div></div></div></section><section id="_start_and_verify"><h2>Start and verify</h2><div class="slide-content"><div class="listingblock"><div class="content"><pre class="highlightjs highlight"><code class="language-shell hljs" data-noescape="true" data-lang="shell">docker compose up -d
+docker compose ps
+docker compose logs --follow
+
+docker compose down
+docker compose up -d</code></pre></div></div>
+<div class="ulist"><ul><li><p>Open <code><a href="http://localhost:3000" class="bare">http://localhost:3000</a></code></p></li><li><p>After recreating the containers, users and repositories must still exist</p></li><li><p><code>docker compose down -v</code> intentionally deletes persistent data</p></li></ul></div></div></section></section>
 <section id="_containerization_training"><h2>Containerization Training</h2><div class="slide-content"><div class="paragraph"><p>Please take our feedback survey</p></div>
 <div class="paragraph"><p>Get in touch: <span class="keyword">office@gepardec.com</span></p></div>
 <div class="paragraph"><p><a href="https://www.gepardec.com/trainings">https://www.gepardec.com/trainings</a></p></div></div></section><p
